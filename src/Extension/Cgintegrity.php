@@ -9,6 +9,7 @@
 namespace ConseilGouz\Plugin\Task\CGIntegrity\Extension;
 
 defined('_JEXEC') or die;
+define('MEMORY_LIMIT', '256M');
 use Joomla\CMS\Factory;
 use Joomla\CMS\HTML\HTMLHelper;
 use Joomla\CMS\Plugin\CMSPlugin;
@@ -75,6 +76,13 @@ final class Cgintegrity extends CMSPlugin implements SubscriberInterface
         $lang->load('plg_task_cgintegrity');
         $cgsecure_params = CGSecureHelper::getParams();
         $this->checkJoomla();  // check Joomla version and get its json file
+
+        // Allocate the maximum allowed memory to the script (-1 = no limit)
+        @ini_set('memory_limit', MEMORY_LIMIT);
+        @ini_set('max_execution_time', '0');
+        // Remove time limit; avoid 504 HTTP errors
+        @ini_set('set_time_limit', '0');
+
         $this->checkIntegrity();      // check Joomla integrity
         return TaskStatus::OK;
     }
@@ -93,6 +101,36 @@ final class Cgintegrity extends CMSPlugin implements SubscriberInterface
 
     private function checkIntegrity()
     {
+        $j = new Version();
+        $version = $j->getShortVersion();
+        $file = JPATH_ROOT . '/media/plg_task_cgintegrity/json/J!'.$version.'.json';
+        $arrCMS = json_decode(file_get_contents($file), true, 512, JSON_THROW_ON_ERROR);
+        $arrFiles     = [];
+        $arrSkipFiles = [];
+        $_directory = JPATH_ROOT;
+        $dir   = new \RecursiveDirectoryIterator($_directory, \RecursiveDirectoryIterator::SKIP_DOTS);
+        $files = new \RecursiveIteratorIterator($dir, \RecursiveIteratorIterator::LEAVES_ONLY);
+        $notfound = 0;
+        foreach ($files as $filename => $object) {
+            // Don't process these files
+            if (in_array($filename, $arrSkipFiles)) {
+                continue;
+            }
+            try {
+                // Only files and only when size is greater than zero
+                // (A virus can't be an empty file)
+                if (is_file($filename) && (filesize($filename) !== 0)) {
+                    $md5 = md5_file($filename);
+                    if (isset($arrCMS[$md5])) {
+                        continue;
+                    }
+                }
+                $notfound++;
+            } catch (\Exception $e) {
+
+            }
+        }
+        return $notfound;
     }
     private function delete($files = [])
     {
