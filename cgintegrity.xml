@@ -16,7 +16,7 @@
 		<folder>src</folder>	
 		<folder>services</folder>	
 	</files>
-	<media destination="com_cgintegrity" folder="media">
+	<media destination="plg_task_cgintegrity" folder="media">
 		<folder>json</folder>
 		<filename>index.html</filename>
 	</media>
