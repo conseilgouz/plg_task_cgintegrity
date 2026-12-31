@@ -8,7 +8,7 @@
 	<authorEmail>pascal.leconte@conseilgouz.com</authorEmail>
 	<authorUrl>www.conseilgouz.com</authorUrl>
 	<version>4.2.2</version>
-	<description>PLG_TASK_INTEGRITY_DESC</description>
+	<description>PLG_TASK_CGINTEGRITY_DESC</description>
 	<namespace path="src">ConseilGouz\Plugin\Task\CGIntegrity</namespace>
 	<files>
 		<folder plugin="cgintegrity">services</folder>
