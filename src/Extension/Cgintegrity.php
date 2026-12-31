@@ -69,7 +69,7 @@ final class Cgintegrity extends CMSPlugin implements SubscriberInterface
         $this->goIntegrity();
         return TaskStatus::OK;
     }
-    private function goSecure()
+    private function goIntegrity()
     {
         $lang = Factory::getApplication()->getLanguage();
         $lang->load('plg_task_cgintegrity');
@@ -82,9 +82,9 @@ final class Cgintegrity extends CMSPlugin implements SubscriberInterface
     {
         $j = new Version();
         $version = $j->getShortVersion();
-        $file = JPATH_ROOT . '/media/com_cgintegrity/json/j!'.$version.'.json';
+        $file = JPATH_ROOT . '/media/plg_task_cgintegrity/json/J!'.$version.'.json';
         if (!is_file($file)) {
-            if (!@copy('https://raw.githubusercontent.com/conseilgouz/plg_task_cgintegrity/master/media/json/j!'.$version.'.json', $file)) {
+            if (!@copy('https://raw.githubusercontent.com/conseilgouz/plg_task_cgintegrity/main/media/json/J!'.$version.'.json', $file)) {
                 $errors = error_get_last();
                 return TaskStatus::OK;
             }
