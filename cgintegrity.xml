@@ -26,4 +26,9 @@
 		<language tag="en-GB">language/en-GB/plg_task_cgintegrity.ini</language>
 		<language tag="en-GB">language/en-GB/plg_task_cgintegrity.sys.ini</language>
 	</languages>
+	<changelogurl>https://raw.githubusercontent.com/conseilgouz/plg_task_cgintegrity/master/plg_task_cgintegrity_changelog.xml</changelogurl>
+    <updateservers>
+        <server type="extension" name="cgintegrity">https://raw.githubusercontent.com/conseilgouz/updates_github/master/plg_task_cgintegrity_update.xml</server>
+    </updateservers>
+    
 </extension>
