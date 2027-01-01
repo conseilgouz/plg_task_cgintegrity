@@ -11,6 +11,7 @@ namespace ConseilGouz\Plugin\Task\CGIntegrity\Extension;
 defined('_JEXEC') or die;
 define('MEMORY_LIMIT', '256M');
 use Joomla\CMS\Factory;
+use Joomla\CMS\Language\Text;
 use Joomla\CMS\Log\Log;
 use Joomla\CMS\Mail\MailTemplate;
 use Joomla\CMS\Plugin\CMSPlugin;
@@ -68,14 +69,18 @@ final class Cgintegrity extends CMSPlugin implements SubscriberInterface
     protected function cgintegrity(ExecuteTaskEvent $event): int
     {
         $this->myparams = $event->getArgument('params');
-        $this->goIntegrity();
-        return TaskStatus::OK;
+        $return = $this->goIntegrity();
+        return $return;
     }
     private function goIntegrity()
     {
         $lang = Factory::getApplication()->getLanguage();
         $lang->load('plg_task_cgintegrity');
-        $this->checkJoomla();  // check Joomla version and get its json file
+        self::createLog();
+        if (!$this->checkJoomla()) {
+            return TaskStatus::KNOCKOUT;
+        }  // check Joomla version and get its json file
+        $this->checkExtensions();
         $this->clearCache();
         // Allocate the maximum allowed memory to the script (-1 = no limit)
         @ini_set('memory_limit', MEMORY_LIMIT);
@@ -92,11 +97,16 @@ final class Cgintegrity extends CMSPlugin implements SubscriberInterface
         $version = $j->getShortVersion();
         $file = JPATH_ROOT . '/media/plg_task_cgintegrity/json/J!'.$version.'.json';
         if (!is_file($file)) {
-            if (!@copy('https://raw.githubusercontent.com/conseilgouz/plg_task_cgintegrity/main/media/json/J!'.$version.'.json', $file)) {
+            if (!@copy('https://raw.githubusercontent.com/conseilgouz/hashes/main/Joomla/J!'.$version.'.json', $file)) {
                 $errors = error_get_last();
-                return TaskStatus::OK;
+                Log::add('Task : Erreur ----> CheckJoomla : '.$errors['message'], Log::ERROR, 'plg_task_cgintegrity');
+                return false;
             }
         }
+        return true;
+    }
+    private function checkExtensions()
+    {
     }
     private function clearCache()
     {
@@ -171,7 +181,7 @@ final class Cgintegrity extends CMSPlugin implements SubscriberInterface
                     continue;
                 }
                 if (!$report) {
-                    $report = 'Missing from Joomla Release '.$version.'<br>';
+                    $report = Text::sprintf('PLG_TASK_CGINTEGRITY_REPORT_CMS', $version);
                 }
                 $report .= $one.'<br>';
             }
@@ -188,7 +198,6 @@ final class Cgintegrity extends CMSPlugin implements SubscriberInterface
     {
 
         $app = Factory::getApplication();
-        self::createLog();
         $db = Factory::getContainer()->get(DatabaseInterface::class);
         $query = $db->createQuery();
         $query->select('*')
