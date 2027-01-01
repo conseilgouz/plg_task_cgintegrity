@@ -11,18 +11,19 @@ namespace ConseilGouz\Plugin\Task\CGIntegrity\Extension;
 defined('_JEXEC') or die;
 define('MEMORY_LIMIT', '256M');
 use Joomla\CMS\Factory;
-use Joomla\CMS\HTML\HTMLHelper;
+use Joomla\CMS\Log\Log;
+use Joomla\CMS\Mail\MailTemplate;
 use Joomla\CMS\Plugin\CMSPlugin;
-use Joomla\CMS\Uri\Uri;
+use Joomla\CMS\User\UserFactoryInterface;
 use Joomla\CMS\Version;
 use Joomla\Component\Scheduler\Administrator\Event\ExecuteTaskEvent;
 use Joomla\Component\Scheduler\Administrator\Task\Status as TaskStatus;
 use Joomla\Component\Scheduler\Administrator\Traits\TaskPluginTrait;
 use Joomla\Database\DatabaseAwareTrait;
+use Joomla\Database\DatabaseInterface;
 use Joomla\Event\SubscriberInterface;
 use Joomla\Filesystem\File;
 use Joomla\Filesystem\Folder;
-use ConseilGouz\CGSecure\Helper\CGSecureHelper;
 
 final class Cgintegrity extends CMSPlugin implements SubscriberInterface
 {
@@ -74,9 +75,8 @@ final class Cgintegrity extends CMSPlugin implements SubscriberInterface
     {
         $lang = Factory::getApplication()->getLanguage();
         $lang->load('plg_task_cgintegrity');
-        $cgsecure_params = CGSecureHelper::getParams();
         $this->checkJoomla();  // check Joomla version and get its json file
-
+        $this->clearCache();
         // Allocate the maximum allowed memory to the script (-1 = no limit)
         @ini_set('memory_limit', MEMORY_LIMIT);
         @ini_set('max_execution_time', '0');
@@ -98,30 +98,47 @@ final class Cgintegrity extends CMSPlugin implements SubscriberInterface
             }
         }
     }
+    private function clearCache()
+    {
+        try {
+            $cacheModel = Factory::getApplication()->bootComponent('com_cache')->getMVCFactory()->createModel('Cache', 'Administrator', ['ignore_request' => true]);
+            $cache = $cacheModel->getCache() ?? null;
+            if ($cache) {
+                foreach ($cache->getAll() as $group) {
+                    $cache->clean($group->group);
+                }
+            }
+        } catch (\Throwable $e) {
+        }
 
+    }
     private function checkIntegrity()
     {
         $j = new Version();
         $version = $j->getShortVersion();
         $file = JPATH_ROOT . '/media/plg_task_cgintegrity/json/J!'.$version.'.json';
         $arrCMS = json_decode(file_get_contents($file), true, 512, JSON_THROW_ON_ERROR);
-        $arrFiles     = [];
         $arrSkipFiles = [];
         $_directory = JPATH_ROOT;
         $dir   = new \RecursiveDirectoryIterator($_directory, \RecursiveDirectoryIterator::SKIP_DOTS);
         $files = new \RecursiveIteratorIterator($dir, \RecursiveIteratorIterator::LEAVES_ONLY);
         $notfound = 0;
-        foreach ($files as $filename => $object) {
+        $files_arr = iterator_to_array($files);
+        foreach ($files_arr as $key => $one) {
             // Don't process these files
-            if (in_array($filename, $arrSkipFiles)) {
+            $file = $one->getPathname();
+            if (in_array($file, $arrSkipFiles)) {
+                unset($files_arr[$key]);
                 continue;
             }
             try {
                 // Only files and only when size is greater than zero
                 // (A virus can't be an empty file)
-                if (is_file($filename) && (filesize($filename) !== 0)) {
-                    $md5 = md5_file($filename);
+                if (is_file($file) && (filesize($file) !== 0)) {
+                    $md5 = md5_file($file);
                     if (isset($arrCMS[$md5])) {
+                        unset($files_arr[$key]);
+                        unset($arrCMS[$md5]);
                         continue;
                     }
                 }
@@ -130,8 +147,86 @@ final class Cgintegrity extends CMSPlugin implements SubscriberInterface
 
             }
         }
+        $remain = count($files_arr);
+        $remain_joomla = count($arrCMS);
+        $report = '';
+        if ($remain_joomla) {
+            $ignored = ['/images/banners/banner.jpg','/images/banners/osmbanner1.png',
+                        '/images/banners/osmbanner2.png','/images/banners/shop-ad-books.jpg',
+                        '/images/banners/shop-ad.jpg','/images/banners/white.png',
+                        '/images/headers/blue-flower.jpg','/images/headers/maple.jpg',
+                        '/images/headers/raindrops.jpg','/images/headers/walden-pond.jpg',
+                        '/images/headers/windows.jpg','/images/joomla_black.png',
+                        '/images/powered_by.png',
+                        '/images/sampledata/cassiopeia/nasa1-1200.jpg','/images/sampledata/cassiopeia/nasa1-400.jpg','/images/sampledata/cassiopeia/nasa1-640.jpg',
+                        '/images/sampledata/cassiopeia/nasa2-1200.jpg','/images/sampledata/cassiopeia/nasa2-400.jpg','/images/sampledata/cassiopeia/nasa2-640.jpg',
+                        '/images/sampledata/cassiopeia/nasa3-1200.jpg','/images/sampledata/cassiopeia/nasa3-400.jpg','/images/sampledata/cassiopeia/nasa3-640.jpg',
+                        '/images/sampledata/cassiopeia/nasa4-1200.jpg','/images/sampledata/cassiopeia/nasa4-400.jpg',
+                        '/images/sampledata/cassiopeia/nasa5-400.jpg',
+                        '/README.txt','/robots.txt.dist','/web.config.txt'
+                        ];
+            foreach ($arrCMS as $key => $one) {
+                if (in_array($one, $ignored)) {
+                    unset($arrCMS[$key]);
+                    continue;
+                }
+                if (!$report) {
+                    $report = 'Missing from Joomla Release '.$version.PHP_EOL;
+                }
+                $report .= $one.PHP_EOL;
+            }
+        }
+        if ($report) {
+            $this->sendReport('title', $report);
+        }
         return $notfound;
     }
+    //
+    // send report email to admin with sendEmail = 1
+    //
+    private function sendReport($title, $cr)
+    {
+
+        $app = Factory::getApplication();
+        self::createLog();
+        $db = Factory::getContainer()->get(DatabaseInterface::class);
+        $query = $db->createQuery();
+        $query->select('*')
+            ->from('#__users ')
+            ->where($db->quoteName('block') . ' = 0')
+            ->where($db->quoteName('sendEmail') . ' = 1');
+        $db->setQuery($query);
+        $users = $db->loadObjectList();
+
+        $data = ['report' => $cr,
+                 'sitename' =>  str_replace(['@', '|'], '', $app->get('sitename'))
+                 ];
+
+        foreach ($users as $user) {
+            $receiver = Factory::getContainer()->get(UserFactoryInterface::class)->loadUserById($user->id);
+            $mailer = new MailTemplate('plg_task_cgintegrity.report', $receiver->getParam('language', $app->get('language')));
+            $mailer->addTemplateData($data);
+            $mailer->addRecipient($receiver->email, $receiver->name);
+            try {
+                $send = $mailer->Send();
+            } catch (\Exception $e) {
+                Log::add('Task : Erreur ----> report non envoyé à '.$receiver->email.'/'.$e->getMessage(), Log::ERROR, 'plg_task_cgintegrity');
+                continue; // try next one
+            }
+        }
+    }
+    //
+    // create log file
+    //
+    private function createLog()
+    {
+        Log::addLogger(
+            array('text_file' => 'plg_task_cgintegrity.log.php'),
+            Log::ALL,
+            array('plg_task_cgintegrity')
+        );
+    }
+
     private function delete($files = [])
     {
         foreach ($files as $file) {

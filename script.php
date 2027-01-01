@@ -79,7 +79,33 @@ class plgtaskCGIntegrityInstallerScript
         catch (RuntimeException $e) {
             Log::add('unable to enable plugin cgintegrity', Log::ERROR, 'jerror');
         }
+        $query = $db->createQuery();
+        $query->select('count(`template_id`)');
+        $query->from('#__mail_templates');
+        $query->where('extension = ' . $db->quote('plg_task_cgintegrity'));
+        $db->setQuery($query);
+        $result_task = $db->loadResult();
+        if (!$result_task) {
+            $this->create_task_mail_template();
+        }
 	}
+    // create task email templates from scratch
+    private function create_task_mail_template()
+    {
+        $template = new TemplateModel(array('ignore_request' => true));
+        $table = $template->getTable();
+        $data = [];
+        // owner mail template
+        $data['template_id'] = 'plg_task_cgintegrity.report';
+        $data['extension'] = 'plg_task_cgintegrity';
+        $data['language'] = '';
+        $data['subject'] = 'PLG_TASK_CGINTEGRITY_REPORT_SUBJECT';
+        $data['htmlbody'] = '';
+        $data['attachments'] = '';
+        $data['params'] = '{"tags": ["sitename","creator", "title","report","unsubscribe"]}';
+        $data['body'] = 'PLG_TASK_CGINTEGRITY_REPORT_MSG';
+        $table->save($data);
+    }
 
 	// Check if Joomla version passes minimum requirement
 	private function passMinimumJoomlaVersion()
