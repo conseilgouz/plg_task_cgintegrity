@@ -171,9 +171,9 @@ final class Cgintegrity extends CMSPlugin implements SubscriberInterface
                     continue;
                 }
                 if (!$report) {
-                    $report = 'Missing from Joomla Release '.$version.PHP_EOL;
+                    $report = 'Missing from Joomla Release '.$version.'<br>';
                 }
-                $report .= $one.PHP_EOL;
+                $report .= $one.'<br>';
             }
         }
         if ($report) {
